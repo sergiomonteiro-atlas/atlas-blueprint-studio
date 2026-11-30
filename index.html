@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atlas Blueprint Studio</title>
+<meta name="description" content="Centro de comando cinematográfico para simular cenários operacionais Atlas: Atlas-Cortex, Atlas-Agents-OS, 8 pilares e governança A0–A3.">
+<link rel="icon" href="public/assets/atlas-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="public/vendor/fonts/fonts.css">
+<script src="public/vendor/tailwind.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          atlas: { bg: '#06090E', surface: '#0E131B', hi: '#141B26', line: 'rgba(148,163,184,.14)' },
+        },
+        fontFamily: {
+          display: ['"Space Grotesk"', 'Inter', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<link rel="stylesheet" href="src/styles.css">
+<script>
+  /* rede de erros de boot: módulos ES falham em silêncio sem isto */
+  window.__errors = [];
+  window.addEventListener('error', (e) => {
+    window.__errors.push(String(e.message || e) + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    window.__errors.push('unhandled: ' + String((e.reason && e.reason.message) || e.reason).slice(0, 300));
+  });
+</script>
+</head>
+<body data-mode="native" data-aspect="16:9">
+
+<div id="boot"><div class="b"><img src="public/assets/atlas-mark.svg" alt=""><div class="t">ATLAS BLUEPRINT STUDIO</div></div></div>
+
+<div id="app">
+  <!-- ══════════ BARRA SUPERIOR DE ESTÚDIO ══════════ -->
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <img src="public/assets/atlas-mark.svg" alt="Atlas">
+      <div>
+        <div class="title font-display">ATLAS BLUEPRINT STUDIO</div>
+        <div class="sub">CINEMATIC OPERATIONS MAP · v1</div>
+      </div>
+    </div>
+
+    <div class="tb-group">
+      <span class="tb-label">CENÁRIO</span>
+      <select class="select" id="scenarioSelect" aria-label="Seletor de cenário"></select>
+    </div>
+
+    <div class="tb-group">
+      <span class="tb-label">MATURIDADE</span>
+      <div class="seg" id="modeSeg" role="group" aria-label="Seletor de maturidade">
+        <button data-mode="traditional"><span class="dot"></span>TRADICIONAL</button>
+        <button data-mode="first"><span class="dot"></span>AI-FIRST</button>
+        <button data-mode="native" class="active"><span class="dot"></span>AI-NATIVE</button>
+      </div>
+    </div>
+
+    <div class="metrics" id="metrics">
+      <div class="metric"><div class="k">TEMPO DE CICLO</div><div class="v tnum" id="mCycle">—</div></div>
+      <div class="metric"><div class="k">CUSTO OPERACIONAL</div><div class="v tnum" id="mCost">—</div></div>
+      <div class="metric"><div class="k">AUTONOMIA</div><div class="v tnum" id="mAuto">—</div></div>
+    </div>
+
+    <div class="tb-group" style="margin-left:8px">
+      <button class="btn btn-ghost" id="btnAspect" title="Alternar enquadramento (A)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="aspectIcon"></svg>
+        <span id="aspectLabel">16:9</span>
+      </button>
+      <button class="btn btn-ghost" id="btnPres" title="Modo Apresentação (P)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="presentation"></svg>
+        <span class="kbd">P</span>
+      </button>
+      <button class="btn btn-ghost" id="btnReset" title="Reset Câmara (R)">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="rotate-ccw"></svg>
+        <span class="kbd">R</span>
+      </button>
+      <button class="btn btn-primary" id="btnChat">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="wand-sparkles"></svg>
+        NOVO BLUEPRINT (CHAT)
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════ PALCO ══════════ -->
+  <main class="stage-wrap" id="stageWrap">
+    <canvas id="tubesCanvas" aria-hidden="true"></canvas>
+    <div id="viewport" title="Arrasta para navegar · scroll para zoom">
+      <div id="stage">
+        <svg id="net" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <filter id="beamBlur" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3"/>
+            </filter>
+          </defs>
+          <g id="links"></g>
+          <g id="sparks"></g>
+        </svg>
+        <!-- nós HTML gerados por canvas.js -->
+      </div>
+    </div>
+    <div id="recDot"><span class="dot"></span>REC · MODO APRESENTAÇÃO</div>
+  </main>
+
+  <!-- ══════════ PAINEL INFERIOR ══════════ -->
+  <footer class="bottombar" id="bottombar">
+    <section class="term" aria-label="Terminal de execução">
+      <div class="term-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="terminal" style="color:#A78BFA"></svg>
+        <span class="t">EXECUÇÃO · <span id="termScenario">—</span></span>
+        <span class="state idle" id="termState"><span class="dot"></span><span id="termStateText">IDLE</span></span>
+      </div>
+      <div class="term-body" id="termBody"></div>
+    </section>
+    <section class="queue" aria-label="Fila de aprovação humana">
+      <div class="queue-head">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="hand" style="color:#F97316"></svg>
+        <span class="t">PARA APROVAR · TRAVA HUMANA A2/A3</span>
+        <span class="count tnum" id="queueCount"><b>0</b> aprovadas</span>
+      </div>
+      <div class="queue-list" id="queueList"></div>
+    </section>
+  </footer>
+</div>
+
+<!-- ══════════ DRAWER DO PILAR / AGENTE ══════════ -->
+<aside class="drawer" id="agentDrawer" aria-label="Detalhe do departamento">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-kicker" id="adKicker">DEPARTAMENTO</div>
+      <div class="drawer-title" id="adTitle">—</div>
+    </div>
+    <button class="btn drawer-close" id="adClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="x"></svg>FECHAR <span class="kbd">ESC</span></button>
+  </div>
+  <div class="drawer-body" id="adBody"></div>
+</aside>
+
+<!-- ══════════ DRAWER CHAT-TO-BLUEPRINT ══════════ -->
+<aside class="drawer drawer-chat" id="chatDrawer" aria-label="Chat to Blueprint">
+  <div class="drawer-head">
+    <div>
+      <div class="drawer-kicker">CHAT-TO-BLUEPRINT · 100% OFFLINE</div>
+      <div class="drawer-title">✨ Novo Blueprint</div>
+    </div>
+    <button class="btn drawer-close" id="chatClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="x"></svg></button>
+  </div>
+  <div class="drawer-body">
+    <p class="chat-hint">
+      Cola um texto livre, um <code>dossier.md</code> ou um JSON compatível com
+      <code>schemas/record.schema.json</code>. O parser local converte-o num cenário
+      vivo — divisões, agentes, passos e travas humanas — e renderiza-o no mapa.
+    </p>
+    <textarea class="ta" id="chatInput" placeholder="# Título do cenário&#10;&#10;Problem: …&#10;Thesis: …&#10;Next action: …&#10;&#10;— ou cola um record.json —"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+      <button class="btn btn-primary" id="chatBuild">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="zap"></svg>GERAR BLUEPRINT
+      </button>
+      <button class="btn btn-ghost" id="chatDemo">EXEMPLO</button>
+      <button class="btn btn-ghost" id="chatClear">LIMPAR</button>
+    </div>
+    <div class="chat-status" id="chatStatus"></div>
+    <div id="chatResult"></div>
+
+    <div class="dsec" style="margin-top:18px">
+      <div class="dsec-t"> Enriquecimento por LLM (opcional) </div>
+      <p class="chat-hint">
+        Sem API key, o parser heurístico local faz o trabalho. Com uma key, um GLM via
+        OpenRouter structure o blueprint a partir do teu texto. A key nunca é guardada —
+        só usada no pedido desta sessão.
+      </p>
+      <div class="field">
+        <label>API KEY (OPENROUTER)</label>
+        <input type="password" id="chatKey" placeholder="sk-or-v1-…" autocomplete="off">
+      </div>
+      <div style="display:flex;gap:8px">
+        <div class="field" style="flex:1">
+          <label>MODELO</label>
+          <input type="text" id="chatModel" value="~z-ai/glm-latest" placeholder="~z-ai/glm-latest · z-ai/glm-5.3 …">
+        </div>
+        <div class="field" style="width:130px">
+          <label>&nbsp;</label>
+          <button class="btn" id="chatLLM" style="height:36px">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-icon="sparkles"></svg>REFINAR
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<div id="presHint">
+  <span>P sair · R reset câmara · scroll zoom · arrastar pan</span>
+</div>
+<div id="toast" role="status"></div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
